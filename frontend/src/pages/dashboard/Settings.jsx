@@ -3,6 +3,7 @@ import { PanelHeader, PanelError } from "../../components/dashboard/PanelKit";
 import { useAuth } from "../../contexts/AuthContext";
 import { tierLabel, canAccessTier } from "../../lib/tiers";
 import api, { formatApiErrorDetail } from "../../lib/api";
+import { devLog } from "../../lib/logger";
 import { Trash, Lock, ShieldCheck } from "@phosphor-icons/react";
 
 const PROVIDERS = [

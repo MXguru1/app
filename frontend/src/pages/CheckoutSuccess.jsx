@@ -1,18 +1,21 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import api, { formatApiErrorDetail } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
+import { devLog } from "../lib/logger";
 
 const MAX_ATTEMPTS = 8;
 const INTERVAL_MS = 2000;
 
+/* ─── Polling hook ──────────────────────────────────────────────── */
+
 function useCheckoutPoller(sessionId, refresh) {
-    const [status, setStatus] = useState({
+    const [status, setStatus] = useState(() => ({
         state: sessionId ? "polling" : "error",
         payment: null,
         attempts: 0,
         error: sessionId ? "" : "Missing session_id in URL.",
-    });
+    }));
 
     const poll = useCallback(async (attempt, signal) => {
         try {
@@ -23,8 +26,8 @@ function useCheckoutPoller(sessionId, refresh) {
                 setStatus({ state: "success", payment: data, attempts: attempt, error: "" });
                 try {
                     await refresh();
-                } catch (e) {
-                    console.error("Failed to refresh auth after checkout:", e);
+                } catch (err) {
+                    devLog.error("Failed to refresh auth after checkout:", err);
                 }
                 return;
             }
@@ -38,16 +41,16 @@ function useCheckoutPoller(sessionId, refresh) {
             }
             setStatus({ state: "polling", payment: data, attempts: attempt, error: "" });
             setTimeout(() => poll(attempt + 1, signal), INTERVAL_MS);
-        } catch (e) {
+        } catch (err) {
             if (signal.cancelled) return;
             setStatus({
                 state: "error",
                 payment: null,
                 attempts: attempt,
-                error: formatApiErrorDetail(e.response?.data?.detail) || e.message,
+                error: formatApiErrorDetail(err.response?.data?.detail) || err.message,
             });
         }
-    }, [sessionId, refresh]);
+    }, [sessionId, refresh, setStatus]);
 
     useEffect(() => {
         if (!sessionId) return;
@@ -58,6 +61,8 @@ function useCheckoutPoller(sessionId, refresh) {
 
     return status;
 }
+
+/* ─── Sub-components ────────────────────────────────────────────── */
 
 function PollingState({ attempts }) {
     return (
@@ -135,6 +140,18 @@ function ErrorState({ error }) {
     );
 }
 
+/* ─── State → component map ────────────────────────────────────── */
+
+const STATE_COMPONENTS = {
+    polling: PollingState,
+    success: SuccessState,
+    expired: ExpiredState,
+    timeout: TimeoutState,
+    error: ErrorState,
+};
+
+/* ─── Page component ────────────────────────────────────────────── */
+
 export default function CheckoutSuccess() {
     const [params] = useSearchParams();
     const sessionId = params.get("session_id");
@@ -142,6 +159,14 @@ export default function CheckoutSuccess() {
     const { refresh } = useAuth();
 
     const status = useCheckoutPoller(sessionId, refresh);
+
+    const StateComponent = STATE_COMPONENTS[status.state] || ErrorState;
+    const stateProps = useMemo(() => ({
+        attempts: status.attempts,
+        tier,
+        sessionId,
+        error: status.error,
+    }), [status.attempts, status.error, tier, sessionId]);
 
     return (
         <div
@@ -152,11 +177,7 @@ export default function CheckoutSuccess() {
             <div className="relative w-full max-w-xl">
                 <div className="terminal p-8 sm:p-10">
                     <p className="section-tag">// CHECKOUT</p>
-                    {status.state === "polling" && <PollingState attempts={status.attempts} />}
-                    {status.state === "success" && <SuccessState tier={tier} sessionId={sessionId} />}
-                    {status.state === "expired" && <ExpiredState />}
-                    {status.state === "timeout" && <TimeoutState />}
-                    {status.state === "error" && <ErrorState error={status.error} />}
+                    <StateComponent {...stateProps} />
                 </div>
             </div>
         </div>

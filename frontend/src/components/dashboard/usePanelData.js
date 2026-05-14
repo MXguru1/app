@@ -29,7 +29,7 @@ export function usePanelData(path) {
         return () => {
             cancelled = true;
         };
-    }, [path]);
+    }, [path, setData, setError, setStatus]);
 
     useEffect(() => {
         const cleanup = fetchData();

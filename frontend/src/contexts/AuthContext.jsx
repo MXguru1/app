@@ -1,10 +1,10 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from "react";
 import api, { formatApiErrorDetail } from "../lib/api";
+import { devLog } from "../lib/logger";
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-    // null = checking, false = unauthenticated, object = authenticated
     const [user, setUser] = useState(null);
 
     const fetchMe = useCallback(async () => {
@@ -12,12 +12,12 @@ export function AuthProvider({ children }) {
             const { data } = await api.get("/auth/me");
             setUser(data.user);
             return data.user;
-        } catch (e) {
-            console.error("Failed to fetch current user:", e);
+        } catch (err) {
+            devLog.error("Failed to fetch current user:", err);
             setUser(false);
             return null;
         }
-    }, []);
+    }, [setUser]);
 
     useEffect(() => {
         fetchMe();
@@ -28,45 +28,39 @@ export function AuthProvider({ children }) {
             const { data } = await api.post("/auth/login", { email, password });
             setUser(data.user);
             return { ok: true, user: data.user };
-        } catch (e) {
+        } catch (err) {
             return {
                 ok: false,
-                error:
-                    formatApiErrorDetail(e.response?.data?.detail) || e.message,
+                error: formatApiErrorDetail(err.response?.data?.detail) || err.message,
             };
         }
-    }, []);
+    }, [setUser]);
 
     const register = useCallback(async (email, password, name) => {
         try {
-            const { data } = await api.post("/auth/register", {
-                email,
-                password,
-                name,
-            });
+            const { data } = await api.post("/auth/register", { email, password, name });
             setUser(data.user);
             return { ok: true, user: data.user };
-        } catch (e) {
+        } catch (err) {
             return {
                 ok: false,
-                error:
-                    formatApiErrorDetail(e.response?.data?.detail) || e.message,
+                error: formatApiErrorDetail(err.response?.data?.detail) || err.message,
             };
         }
-    }, []);
+    }, [setUser]);
 
     const logout = useCallback(async () => {
         try {
             await api.post("/auth/logout");
-        } catch (e) {
-            console.error("Logout API call failed:", e);
+        } catch (err) {
+            devLog.error("Logout API call failed:", err);
         }
         setUser(false);
-    }, []);
+    }, [setUser]);
 
     const value = useMemo(
         () => ({ user, setUser, login, register, logout, refresh: fetchMe }),
-        [user, login, register, logout, fetchMe]
+        [user, setUser, login, register, logout, fetchMe]
     );
 
     return (

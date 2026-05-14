@@ -486,13 +486,51 @@ async def dashboard_overview(_: dict = Depends(get_current_user)):
     }
 
 
+def _compute_provider_status(provider_id: str, stats_row: dict, has_key: bool, cat: dict) -> str:
+    """Determine provider health status based on 7-day usage and error rate."""
+    requests = int(stats_row.get("requests", 0))
+    errors = int(stats_row.get("errors", 0))
+    err_rate = (errors / requests) if requests else 0.0
+    if requests > 0 and err_rate < 0.5:
+        return "online"
+    if requests > 0 and err_rate >= 0.5:
+        return "degraded"
+    if has_key:
+        return "ready"
+    return cat.get("status", "ready")
+
+
+def _build_provider_row(cat: dict, stats_row: dict, has_key: bool) -> dict:
+    """Merge catalogue entry with live operator stats into one row."""
+    requests = int(stats_row.get("requests", 0))
+    errors = int(stats_row.get("errors", 0))
+    err_rate = (errors / requests) if requests else 0.0
+    tokens = int(stats_row.get("tokens", 0))
+    cost_aud = float(stats_row.get("cost_aud", 0.0))
+    latency = int(stats_row.get("avg_latency_ms") or 0) or int(cat.get("latency_ms", 0))
+    cost_per_1k = cat.get("cost_per_1k", 0.0)
+    if tokens > 0:
+        cost_per_1k = round((cost_aud / tokens) * 1000.0, 4)
+    return {
+        **cat,
+        "status": _compute_provider_status(cat["id"], stats_row, has_key, cat),
+        "has_key": has_key,
+        "requests_7d": requests,
+        "tokens_7d": tokens,
+        "cost_aud_7d": round(cost_aud, 4),
+        "error_rate_7d": round(err_rate, 3),
+        "latency_ms": latency,
+        "cost_per_1k": cost_per_1k,
+        "last_used": stats_row.get("last_ts") or None,
+    }
+
+
 @api.get("/dashboard/llm-providers")
 async def llm_providers(user: dict = Depends(get_current_user)):
     """Catalogue overlaid with the operator's REAL 7-day llm_usage stats."""
     user_id = str(user["_id"])
     cutoff = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
 
-    # Per-provider live stats (last 7 days)
     stats: dict = {}
     pipeline = [
         {"$match": {"user_id": user_id, "ts": {"$gte": cutoff}}},
@@ -509,7 +547,6 @@ async def llm_providers(user: dict = Depends(get_current_user)):
     async for row in db.llm_usage.aggregate(pipeline):
         stats[row["_id"]] = row
 
-    # Sealed BYO keys per provider
     keys: dict = {}
     async for k in db.vault_keys.find({"user_id": user_id}, {"provider": 1}):
         keys[k["provider"]] = keys.get(k["provider"], 0) + 1
@@ -517,38 +554,71 @@ async def llm_providers(user: dict = Depends(get_current_user)):
     out = []
     for cat in LLM_PROVIDERS:
         pid = cat["id"]
-        s = stats.get(pid, {})
-        requests = int(s.get("requests", 0))
-        errors = int(s.get("errors", 0))
-        err_rate = (errors / requests) if requests else 0.0
-        has_key = keys.get(pid, 0) > 0
-        if requests > 0 and err_rate < 0.5:
-            status = "online"
-        elif requests > 0 and err_rate >= 0.5:
-            status = "degraded"
-        elif has_key:
-            status = "ready"
-        else:
-            status = cat.get("status", "ready")
-        latency = int(s.get("avg_latency_ms") or 0) or int(cat.get("latency_ms", 0))
-        cost_per_1k = cat.get("cost_per_1k", 0.0)
-        tokens = int(s.get("tokens", 0))
-        cost_aud = float(s.get("cost_aud", 0.0))
-        if tokens > 0:
-            cost_per_1k = round((cost_aud / tokens) * 1000.0, 4)
-        out.append({
-            **cat,
-            "status": status,
-            "has_key": has_key,
-            "requests_7d": requests,
-            "tokens_7d": tokens,
-            "cost_aud_7d": round(cost_aud, 4),
-            "error_rate_7d": round(err_rate, 3),
-            "latency_ms": latency,
-            "cost_per_1k": cost_per_1k,
-            "last_used": s.get("last_ts") or None,
-        })
+        out.append(_build_provider_row(cat, stats.get(pid, {}), keys.get(pid, 0) > 0))
     return {"providers": out}
+
+
+async def _sum_usage_since(user_id: str, ts: str) -> dict:
+    """Aggregate LLM usage totals for a user since a given ISO timestamp."""
+    agg = db.llm_usage.aggregate([
+        {"$match": {"user_id": user_id, "ts": {"$gte": ts}}},
+        {"$group": {"_id": None, "requests": {"$sum": 1}, "tokens": {"$sum": "$tokens_total"}, "cost_aud": {"$sum": "$cost_aud"}}},
+    ])
+    async for row in agg:
+        return {"requests": int(row.get("requests", 0)), "tokens": int(row.get("tokens", 0)), "cost_aud": round(float(row.get("cost_aud", 0)), 4)}
+    return {"requests": 0, "tokens": 0, "cost_aud": 0.0}
+
+
+async def _per_provider_spend(user_id: str, since: str) -> list:
+    """Get spend breakdown per provider for the given timeframe."""
+    results = []
+    async for row in db.llm_usage.aggregate([
+        {"$match": {"user_id": user_id, "ts": {"$gte": since}}},
+        {"$group": {"_id": "$provider", "requests": {"$sum": 1}, "tokens": {"$sum": "$tokens_total"}, "cost_aud": {"$sum": "$cost_aud"}}},
+        {"$sort": {"cost_aud": -1}},
+    ]):
+        results.append({
+            "provider": row["_id"],
+            "requests": int(row.get("requests", 0)),
+            "tokens": int(row.get("tokens", 0)),
+            "cost_aud": round(float(row.get("cost_aud", 0)), 4),
+        })
+    return results
+
+
+async def _daily_spend(user_id: str, since: str) -> list:
+    """Get daily cost breakdown for the given timeframe."""
+    results = []
+    async for row in db.llm_usage.aggregate([
+        {"$match": {"user_id": user_id, "ts": {"$gte": since}}},
+        {"$group": {"_id": {"$substr": ["$ts", 0, 10]}, "requests": {"$sum": 1}, "cost_aud": {"$sum": "$cost_aud"}}},
+        {"$sort": {"_id": 1}},
+    ]):
+        results.append({
+            "date": row["_id"],
+            "requests": int(row.get("requests", 0)),
+            "cost_aud": round(float(row.get("cost_aud", 0)), 4),
+        })
+    return results
+
+
+async def _top_models_spend(user_id: str, since: str, limit: int = 5) -> list:
+    """Get top models by request count for the given timeframe."""
+    results = []
+    async for row in db.llm_usage.aggregate([
+        {"$match": {"user_id": user_id, "ts": {"$gte": since}}},
+        {"$group": {"_id": {"provider": "$provider", "model": "$model"}, "requests": {"$sum": 1}, "tokens": {"$sum": "$tokens_total"}, "cost_aud": {"$sum": "$cost_aud"}}},
+        {"$sort": {"requests": -1}},
+        {"$limit": limit},
+    ]):
+        results.append({
+            "provider": row["_id"]["provider"],
+            "model": row["_id"]["model"],
+            "requests": int(row.get("requests", 0)),
+            "tokens": int(row.get("tokens", 0)),
+            "cost_aud": round(float(row.get("cost_aud", 0)), 4),
+        })
+    return results
 
 
 @api.get("/dashboard/spend")
@@ -559,80 +629,15 @@ async def dashboard_spend(user: dict = Depends(get_current_user)):
     d7 = (now - timedelta(days=7)).isoformat()
     d30 = (now - timedelta(days=30)).isoformat()
 
-    async def _sum_since(ts: str) -> dict:
-        agg = db.llm_usage.aggregate([
-            {"$match": {"user_id": user_id, "ts": {"$gte": ts}}},
-            {"$group": {"_id": None, "requests": {"$sum": 1}, "tokens": {"$sum": "$tokens_total"}, "cost_aud": {"$sum": "$cost_aud"}}},
-        ])
-        async for row in agg:
-            return {"requests": int(row.get("requests", 0)), "tokens": int(row.get("tokens", 0)), "cost_aud": round(float(row.get("cost_aud", 0)), 4)}
-        return {"requests": 0, "tokens": 0, "cost_aud": 0.0}
-
-    totals = {
-        "today": await _sum_since(today_iso),
-        "d7": await _sum_since(d7),
-        "d30": await _sum_since(d30),
-    }
-
-    per_provider = []
-    async for row in db.llm_usage.aggregate([
-        {"$match": {"user_id": user_id, "ts": {"$gte": d30}}},
-        {"$group": {
-            "_id": "$provider",
-            "requests": {"$sum": 1},
-            "tokens": {"$sum": "$tokens_total"},
-            "cost_aud": {"$sum": "$cost_aud"},
-        }},
-        {"$sort": {"cost_aud": -1}},
-    ]):
-        per_provider.append({
-            "provider": row["_id"],
-            "requests": int(row.get("requests", 0)),
-            "tokens": int(row.get("tokens", 0)),
-            "cost_aud": round(float(row.get("cost_aud", 0)), 4),
-        })
-
-    daily = []
-    async for row in db.llm_usage.aggregate([
-        {"$match": {"user_id": user_id, "ts": {"$gte": d7}}},
-        {"$group": {
-            "_id": {"$substr": ["$ts", 0, 10]},
-            "requests": {"$sum": 1},
-            "cost_aud": {"$sum": "$cost_aud"},
-        }},
-        {"$sort": {"_id": 1}},
-    ]):
-        daily.append({
-            "date": row["_id"],
-            "requests": int(row.get("requests", 0)),
-            "cost_aud": round(float(row.get("cost_aud", 0)), 4),
-        })
-
-    top_models = []
-    async for row in db.llm_usage.aggregate([
-        {"$match": {"user_id": user_id, "ts": {"$gte": d30}}},
-        {"$group": {
-            "_id": {"provider": "$provider", "model": "$model"},
-            "requests": {"$sum": 1},
-            "tokens": {"$sum": "$tokens_total"},
-            "cost_aud": {"$sum": "$cost_aud"},
-        }},
-        {"$sort": {"requests": -1}},
-        {"$limit": 5},
-    ]):
-        top_models.append({
-            "provider": row["_id"]["provider"],
-            "model": row["_id"]["model"],
-            "requests": int(row.get("requests", 0)),
-            "tokens": int(row.get("tokens", 0)),
-            "cost_aud": round(float(row.get("cost_aud", 0)), 4),
-        })
-
     return {
-        "totals": totals,
-        "per_provider": per_provider,
-        "daily_7d": daily,
-        "top_models": top_models,
+        "totals": {
+            "today": await _sum_usage_since(user_id, today_iso),
+            "d7": await _sum_usage_since(user_id, d7),
+            "d30": await _sum_usage_since(user_id, d30),
+        },
+        "per_provider": await _per_provider_spend(user_id, d30),
+        "daily_7d": await _daily_spend(user_id, d7),
+        "top_models": await _top_models_spend(user_id, d30),
     }
 
 
@@ -883,29 +888,18 @@ async def _check_spend_cap(user_id: str, key_doc: dict) -> float:
     return spent
 
 
-async def _call_openai_compat(base_url: str, api_key: str, body: LLMRouteIn, model: str) -> dict:
-    """Works for OpenAI, OpenRouter, Groq, Mistral, Together, Ollama Cloud — same /chat/completions shape."""
+def _build_chat_messages(body: LLMRouteIn) -> list:
+    """Build the messages array for OpenAI-compatible /chat/completions."""
     messages = []
     if body.system:
         messages.append({"role": "system", "content": body.system})
     messages.append({"role": "user", "content": body.prompt})
-    async with httpx.AsyncClient(timeout=60.0) as cx:
-        r = await cx.post(
-            f"{base_url}/chat/completions",
-            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-            json={
-                "model": model,
-                "messages": messages,
-                "max_tokens": body.max_tokens,
-                "temperature": body.temperature,
-            },
-        )
-    if r.status_code >= 400:
-        raise HTTPException(status_code=502, detail=f"Provider error {r.status_code}: {r.text[:300]}")
-    data = r.json()
+    return messages
+
+
+def _parse_openai_response(data: dict, model: str) -> dict:
+    """Parse a /chat/completions response into a normalised result dict."""
     msg = (data.get("choices") or [{}])[0].get("message", {}) or {}
-    # Some models (gpt-oss, deepseek-r1) emit reasoning separately and may leave
-    # `content` empty when token budget is consumed by reasoning. Surface either.
     text = (msg.get("content") or "").strip()
     reasoning = (msg.get("reasoning") or msg.get("reasoning_content") or "").strip()
     if not text and reasoning:
@@ -919,6 +913,25 @@ async def _call_openai_compat(base_url: str, api_key: str, body: LLMRouteIn, mod
         "tokens_out": int(usage.get("completion_tokens", 0)),
         "tokens_total": int(usage.get("total_tokens", 0)),
     }
+
+
+async def _call_openai_compat(base_url: str, api_key: str, body: LLMRouteIn, model: str) -> dict:
+    """Works for OpenAI, OpenRouter, Groq, Mistral, Together, Ollama Cloud — same /chat/completions shape."""
+    messages = _build_chat_messages(body)
+    async with httpx.AsyncClient(timeout=60.0) as cx:
+        r = await cx.post(
+            f"{base_url}/chat/completions",
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+            json={
+                "model": model,
+                "messages": messages,
+                "max_tokens": body.max_tokens,
+                "temperature": body.temperature,
+            },
+        )
+    if r.status_code >= 400:
+        raise HTTPException(status_code=502, detail=f"Provider error {r.status_code}: {r.text[:300]}")
+    return _parse_openai_response(r.json(), model)
 
 
 async def _call_anthropic(api_key: str, body: LLMRouteIn, model: str) -> dict:
@@ -984,6 +997,52 @@ async def _call_gemini(api_key: str, body: LLMRouteIn, model: str) -> dict:
     }
 
 
+def _compute_cost_aud(result: dict, provider: str) -> float:
+    """Calculate cost in AUD from token count and provider rates."""
+    return round(
+        (result.get("tokens_total", 0) / 1000.0)
+        * PROVIDER_COST_PER_1K.get(provider, 0.001)
+        * 1.55,
+        6,
+    )
+
+
+async def _log_llm_usage(user_id: str, key_id: str, provider: str, model: str,
+                          result: dict, cost_aud: float, duration_ms: int,
+                          status_label: str, err_msg: Optional[str], started: datetime) -> None:
+    """Persist an LLM usage record for spend tracking and audit."""
+    await db.llm_usage.insert_one({
+        "user_id": user_id,
+        "key_id": key_id,
+        "provider": provider,
+        "model": result.get("model", model),
+        "tokens_in": result.get("tokens_in", 0),
+        "tokens_out": result.get("tokens_out", 0),
+        "tokens_total": result.get("tokens_total", 0),
+        "cost_aud": cost_aud,
+        "duration_ms": duration_ms,
+        "status": status_label,
+        "error": err_msg,
+        "ts": started.isoformat(),
+    })
+
+
+def _build_llm_response(provider: str, model: str, result: dict,
+                         cost_aud: float, duration_ms: int) -> dict:
+    """Format the user-facing LLM route response."""
+    return {
+        "provider": provider,
+        "model": result.get("model", model),
+        "text": result.get("text", ""),
+        "reasoning": result.get("reasoning", ""),
+        "tokens_in": result.get("tokens_in", 0),
+        "tokens_out": result.get("tokens_out", 0),
+        "tokens_total": result.get("tokens_total", 0),
+        "cost_aud": cost_aud,
+        "duration_ms": duration_ms,
+    }
+
+
 @api.post("/llm/route")
 async def llm_route(payload: LLMRouteIn, user: dict = Depends(get_current_user)):
     provider = payload.provider.lower().strip()
@@ -1019,41 +1078,16 @@ async def llm_route(payload: LLMRouteIn, user: dict = Depends(get_current_user))
     finally:
         duration_ms = int((datetime.now(timezone.utc) - started).total_seconds() * 1000)
 
-    cost_aud = round(
-        (result.get("tokens_total", 0) / 1000.0)
-        * PROVIDER_COST_PER_1K.get(provider, 0.001)
-        * 1.55,  # rough USD→AUD; provider returns USD, we audit AUD
-        6,
+    cost_aud = _compute_cost_aud(result, provider)
+    await _log_llm_usage(
+        str(user["_id"]), str(key_doc["_id"]), provider, model,
+        result, cost_aud, duration_ms, status_label, err_msg, started,
     )
-    await db.llm_usage.insert_one({
-        "user_id": str(user["_id"]),
-        "key_id": str(key_doc["_id"]),
-        "provider": provider,
-        "model": result.get("model", model),
-        "tokens_in": result.get("tokens_in", 0),
-        "tokens_out": result.get("tokens_out", 0),
-        "tokens_total": result.get("tokens_total", 0),
-        "cost_aud": cost_aud,
-        "duration_ms": duration_ms,
-        "status": status_label,
-        "error": err_msg,
-        "ts": started.isoformat(),
-    })
 
     if status_label != "ok":
         raise HTTPException(status_code=502, detail=err_msg or "LLM call failed.")
 
-    return {
-        "provider": provider,
-        "model": result.get("model", model),
-        "text": result.get("text", ""),
-        "reasoning": result.get("reasoning", ""),
-        "tokens_in": result.get("tokens_in", 0),
-        "tokens_out": result.get("tokens_out", 0),
-        "tokens_total": result.get("tokens_total", 0),
-        "cost_aud": cost_aud,
-        "duration_ms": duration_ms,
-    }
+    return _build_llm_response(provider, model, result, cost_aud, duration_ms)
 
 
 @api.get("/llm/usage")
@@ -1118,20 +1152,7 @@ def _resolve_price_id(product_id: str) -> str:
     if product_id in _PRICE_CACHE:
         return _PRICE_CACHE[product_id]
     try:
-        product = stripe.Product.retrieve(product_id)
-        price_id = None
-        default_price = getattr(product, "default_price", None) or product.get("default_price")
-        if isinstance(default_price, str):
-            price_id = default_price
-        elif isinstance(default_price, dict):
-            price_id = default_price.get("id")
-        if not price_id:
-            prices = stripe.Price.list(product=product_id, active=True, limit=10)
-            recurring = [p for p in prices.data if (getattr(p, "recurring", None) or (isinstance(p, dict) and p.get("recurring")))]
-            chosen = recurring[0] if recurring else (prices.data[0] if prices.data else None)
-            if not chosen:
-                raise HTTPException(status_code=500, detail=f"No active price for product {product_id}.")
-            price_id = chosen.id if hasattr(chosen, "id") else chosen["id"]
+        price_id = _fetch_price_from_stripe(product_id)
         _PRICE_CACHE[product_id] = price_id
         return price_id
     except stripe.error.StripeError as e:
@@ -1139,9 +1160,45 @@ def _resolve_price_id(product_id: str) -> str:
         raise HTTPException(status_code=502, detail=f"Stripe error: {str(e)}")
 
 
+def _fetch_price_from_stripe(product_id: str) -> str:
+    """Hit the Stripe API to find an active price for the given product."""
+    product = stripe.Product.retrieve(product_id)
+    default_price = getattr(product, "default_price", None) or product.get("default_price")
+    price_id = _extract_price_id(default_price)
+    if price_id:
+        return price_id
+    prices = stripe.Price.list(product=product_id, active=True, limit=10)
+    recurring = [p for p in prices.data if (getattr(p, "recurring", None) or (isinstance(p, dict) and p.get("recurring")))]
+    chosen = recurring[0] if recurring else (prices.data[0] if prices.data else None)
+    if not chosen:
+        raise HTTPException(status_code=500, detail=f"No active price for product {product_id}.")
+    return chosen.id if hasattr(chosen, "id") else chosen["id"]
+
+
+def _extract_price_id(default_price) -> Optional[str]:
+    """Extract a price ID from a Stripe product's default_price field."""
+    if isinstance(default_price, str):
+        return default_price
+    if isinstance(default_price, dict):
+        return default_price.get("id")
+    return None
+
+
 class CheckoutSessionIn(BaseModel):
     tier: str
     origin_url: str
+
+
+def _extract_user_from_cookie(request: Request) -> tuple:
+    """Best-effort extract (user_id, user_email) from the access_token cookie."""
+    try:
+        token = request.cookies.get("access_token")
+        if token:
+            data = jwt.decode(token, get_jwt_secret(), algorithms=[JWT_ALGORITHM])
+            return data.get("sub"), data.get("email")
+    except Exception:
+        pass
+    return None, None
 
 
 @api.post("/checkout/session")
@@ -1156,16 +1213,7 @@ async def create_checkout_session(payload: CheckoutSessionIn, request: Request):
     success_url = f"{origin}/checkout/success?session_id={{CHECKOUT_SESSION_ID}}&tier={tier}"
     cancel_url = f"{origin}/?checkout=cancelled#pricing"
 
-    user_email = None
-    user_id = None
-    try:
-        token = request.cookies.get("access_token")
-        if token:
-            data = jwt.decode(token, get_jwt_secret(), algorithms=[JWT_ALGORITHM])
-            user_email = data.get("email")
-            user_id = data.get("sub")
-    except Exception:
-        pass
+    user_id, user_email = _extract_user_from_cookie(request)
 
     sent_metadata = {
         "tier": tier,

@@ -1,26 +1,22 @@
 [
   {
-    "content": "Critical Backend: Init `result` in llm_route() + init `session` in create_checkout_session() + update api_routes 349→952",
+    "content": "Fix hook dependencies: Add stable module-level refs to dep arrays across all flagged files",
     "status": "completed"
   },
   {
-    "content": "Critical Frontend: Fix missing hook dependencies (CheckoutSuccess, AuthContext, usePanelData, Settings, Landing, Navbar, Hero, ExecutiveSummary, use-toast)",
+    "content": "Replace console.error with dev-only logging pattern",
     "status": "completed"
   },
   {
-    "content": "Important Frontend: Fix array index as key (AuditLogs, Hero, FAQ)",
+    "content": "Backend refactoring: Extract helpers for llm_providers(), _call_openai_compat(), _resolve_price_id(), dashboard_spend(), llm_route(), create_checkout_session()",
     "status": "completed"
   },
   {
-    "content": "Important Frontend: Fix empty catch blocks (CheckoutSuccess, AuthContext)",
-    "status": "completed"
-  },
-  {
-    "content": "Important Frontend: Memoize AuthContext value prop",
-    "status": "completed"
+    "content": "Frontend refactoring: Split ExecutiveSummary, Footer, Pricing, DashboardLayout, LLMRouter, auth pages into smaller components/hooks",
+    "status": "in_progress"
   },
   {
     "content": "Verify all changes compile and run correctly",
-    "status": "completed"
+    "status": "pending"
   }
 ]
