@@ -1,105 +1,145 @@
-import React from "react";
+import React, { useState, useCallback } from "react";
 import { Link } from "react-router-dom";
+import api, { formatApiErrorDetail } from "../../lib/api";
 
-/* ─── Sub-components ────────────────────────────────────────── */
+/* ─── CTA section ────────────────────────────────────────────── */
 
-const PRODUCT_LINKS = [
-    { to: "/#executive-summary", label: "How It Works" },
-    { to: "/#capabilities", label: "Capabilities" },
-    { to: "/#operators", label: "Operators" },
-    { to: "/#pricing", label: "Pricing" },
-    { to: "/#faq", label: "FAQ" },
-];
-
-const RESOURCE_LINKS = [
-    { href: "https://github.com/sovereign-hive/master-chief", label: "GitHub", external: true },
-    { href: "mailto:yorhealthduayne@gmail.com", label: "Contact", external: true },
-    { to: "/login", label: "Sign In" },
-    { to: "/register", label: "Deploy" },
-];
-
-function FooterLinkColumn({ title, links }) {
+function FooterCTA() {
     return (
-        <div>
-            <p className="font-mono text-[10px] tracking-[0.22em] uppercase text-mc-muted">{title}</p>
-            <ul className="mt-4 space-y-2">
-                {links.map((link) => (
-                    <li key={link.label}>
-                        {link.external ? (
-                            <a href={link.href} className="font-mono text-xs text-mc-muted hover:text-mc-green transition-colors" target="_blank" rel="noopener noreferrer">{link.label}</a>
-                        ) : (
-                            <Link to={link.to} className="font-mono text-xs text-mc-muted hover:text-mc-green transition-colors">{link.label}</Link>
-                        )}
-                    </li>
-                ))}
-            </ul>
-        </div>
-    );
-}
-
-function FooterBranding() {
-    return (
-        <div className="flex items-center gap-3">
-            <span className="inline-block w-2 h-2 bg-mc-green shadow-[0_0_10px_rgb(57,255,20)]" />
-            <span className="font-mono text-xs tracking-[0.22em] text-mc-text uppercase">
-                SOVEREIGN/HIVE
-            </span>
-            <span className="font-mono text-[10px] tracking-[0.3em] text-mc-muted uppercase">
-                MASTER·CHIEF
-            </span>
-        </div>
-    );
-}
-
-function FooterLegal() {
-    return (
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-            <span className="font-mono text-[10px] tracking-[0.22em] text-mc-muted">
-                © {new Date().getFullYear()} Sovereign/Hive Pty Ltd · ABN pending
-            </span>
-            <a href="mailto:yorhealthduayne@gmail.com" className="font-mono text-[10px] tracking-[0.22em] text-mc-muted hover:text-mc-green transition-colors">// CONTACT</a>
-        </div>
-    );
-}
-
-function FooterNav() {
-    return (
-        <div className="flex flex-wrap gap-x-5 gap-y-2">
-            {["SIGN IN", "DEPLOY"].map((label) => (
-                <Link
-                    key={label}
-                    to={label === "SIGN IN" ? "/login" : "/register"}
-                    className="font-mono text-[10px] tracking-[0.22em] text-mc-muted hover:text-mc-green uppercase transition-colors"
+        <div className="lg:col-span-7">
+            <p className="section-tag">// CTA</p>
+            <h2 className="mt-4 headline text-3xl sm:text-4xl lg:text-5xl text-mc-text">
+                Ready to consolidate
+                <br />
+                your <span className="text-mc-green">security stack?</span>
+            </h2>
+            <p className="mt-5 text-mc-muted max-w-lg">
+                Start with the free self-hosted version, or go straight to Solo for $29/mo.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+                <a
+                    href="https://github.com/MXguru1/Master-Chief"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="footer-cta-github"
+                    className="btn-cli notched"
                 >
-                    // {label}
-                </Link>
-            ))}
+                    Star on GitHub
+                </a>
+                <a href="#pricing" data-testid="footer-cta-pricing" className="btn-cli amber notched">
+                    View Pricing
+                </a>
+            </div>
         </div>
     );
 }
 
-/* ─── Main component ────────────────────────────────────────── */
+/* ─── Subscribe / Waitlist form ──────────────────────────────── */
+
+function WaitlistForm() {
+    const [email, setEmail] = useState("");
+    const [cadence, setCadence] = useState("monthly");
+    const [state, setState] = useState({ loading: false, ok: null, error: "" });
+
+    const submit = useCallback(async (e) => {
+        e.preventDefault();
+        setState({ loading: true, ok: null, error: "" });
+        try {
+            await api.post("/waitlist", { email, cadence });
+            setState({ loading: false, ok: true, error: "" });
+            setEmail("");
+        } catch (err) {
+            setState({
+                loading: false,
+                ok: false,
+                error: formatApiErrorDetail(err.response?.data?.detail) || err.message,
+            });
+        }
+    }, [email, cadence]);
+
+    return (
+        <div className="lg:col-span-5">
+            <p className="section-tag">// SUBSCRIBE</p>
+            <form onSubmit={submit} data-testid="waitlist-form" className="mt-4 terminal p-5 sm:p-6 space-y-4">
+                <label className="block">
+                    <span className="font-mono text-[11px] tracking-[0.22em] uppercase text-mc-muted">Email address</span>
+                    <input
+                        type="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        data-testid="waitlist-email"
+                        placeholder="operator@yourdomain.com"
+                        className="mt-2 w-full bg-transparent border border-[rgba(57,255,20,0.3)] focus:border-mc-green focus:outline-none focus:ring-1 focus:ring-mc-green/50 text-mc-text font-mono text-sm px-3 py-2"
+                    />
+                </label>
+                <div className="flex items-center gap-2 font-mono text-xs">
+                    {["monthly", "annual"].map((c) => (
+                        <button
+                            key={c}
+                            type="button"
+                            onClick={() => setCadence(c)}
+                            data-testid={`waitlist-cadence-${c}`}
+                            className={`px-3 py-1 border ${
+                                cadence === c
+                                    ? "border-mc-green text-mc-green"
+                                    : "border-[rgba(224,224,224,0.18)] text-mc-muted"
+                            }`}
+                        >
+                            {c === "annual" ? "Annual (2 months free)" : "Monthly"}
+                        </button>
+                    ))}
+                </div>
+                <button type="submit" disabled={state.loading} data-testid="waitlist-submit" className="btn-cli w-full notched">
+                    {state.loading ? "Submitting..." : "Join Waitlist →"}
+                </button>
+                {state.ok && (
+                    <p data-testid="waitlist-success" className="font-mono text-xs text-mc-green">
+                        ✓ You're on the list. We'll email when your tier is ready.
+                    </p>
+                )}
+                {state.error && (
+                    <p data-testid="waitlist-error" className="font-mono text-xs text-mc-danger">
+                        ✗ {state.error}
+                    </p>
+                )}
+                <p className="font-mono text-[10px] tracking-wider text-mc-muted">
+                    Billing opens soon. No spam — cancel any time.
+                </p>
+            </form>
+        </div>
+    );
+}
+
+/* ─── Bottom bar ─────────────────────────────────────────────── */
+
+function FooterBar() {
+    return (
+        <div className="border-t border-[rgba(57,255,20,0.12)]">
+            <div className="max-w-7xl mx-auto px-6 lg:px-10 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <p className="font-mono text-[11px] tracking-[0.22em] uppercase text-mc-muted">
+                    © {new Date().getFullYear()} Sovereign Hive · Master Chief
+                </p>
+                <div className="flex gap-5 font-mono text-[11px] tracking-[0.22em] uppercase text-mc-muted">
+                    <Link to="/login" className="hover:text-mc-green" data-testid="footer-login">// sign in</Link>
+                    <Link to="/register" className="hover:text-mc-green" data-testid="footer-register">// deploy</Link>
+                    <a href="mailto:contact@sovereignhive.com.au" className="hover:text-mc-green" data-testid="footer-contact">// contact</a>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+/* ─── Main Footer component ──────────────────────────────────── */
 
 export default function Footer() {
     return (
-        <footer className="relative border-t border-[rgba(57,255,20,0.16)] bg-[#050505]">
-            <div className="max-w-7xl mx-auto px-6 lg:px-10 py-12">
-                <div className="grid sm:grid-cols-3 gap-10">
-                    <div>
-                        <FooterBranding />
-                        <p className="mt-4 text-sm text-mc-muted max-w-xs leading-relaxed">
-                            A data-sovereign AI ops platform. Your models, your hardware, your rules.
-                        </p>
-                    </div>
-                    <FooterLinkColumn title="// product" links={PRODUCT_LINKS} />
-                    <FooterLinkColumn title="// resources" links={RESOURCE_LINKS} />
-                </div>
-
-                <div className="mt-12 pt-6 border-t border-[rgba(57,255,20,0.08)] flex flex-col sm:flex-row justify-between gap-4">
-                    <FooterLegal />
-                    <FooterNav />
-                </div>
+        <footer className="relative border-t border-[rgba(57,255,20,0.16)]">
+            <div className="max-w-7xl mx-auto px-6 lg:px-10 py-20 lg:py-28 grid lg:grid-cols-12 gap-12">
+                <FooterCTA />
+                <WaitlistForm />
             </div>
+            <FooterBar />
         </footer>
     );
 }

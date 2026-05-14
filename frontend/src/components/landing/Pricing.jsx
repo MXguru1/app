@@ -88,7 +88,7 @@ export default function Pricing() {
 
                 <p className="mt-8 font-mono text-xs text-mc-muted">
                     Volume / multi-year / non-profit pricing?{" "}
-                    <a href="mailto:yorhealthduayne@gmail.com" className="link" data-testid="pricing-contact">Reach out →</a>
+                    <a href="mailto:contact@sovereignhive.com.au" className="link" data-testid="pricing-contact">Reach out →</a>
                 </p>
                 <p className="mt-2 font-mono text-[10px] tracking-wider uppercase text-mc-muted/70">
                     Secure checkout via Stripe · AUD · cancel any time
