@@ -32,7 +32,7 @@ const PERSONAS = [
     {
         icon: Code,
         title: "Solo Researchers & Indie Hackers",
-        body: "Get the capabilities of a full security team without the team. $29/mo for everything core — model router, knowledge graph, encrypted vault, and audit logs.",
+        body: "Get the capabilities of a full security team without the team. $49/mo for everything core — model router, knowledge graph, encrypted vault, and audit logs.",
     },
     {
         icon: Bank,

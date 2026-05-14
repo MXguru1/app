@@ -1118,16 +1118,47 @@ class WaitlistIn(BaseModel):
 
 @api.post("/waitlist")
 async def join_waitlist(payload: WaitlistIn):
+    email_lower = payload.email.lower().strip()
     await db.waitlist.update_one(
-        {"email": payload.email.lower().strip()},
+        {"email": email_lower},
         {"$set": {
-            "email": payload.email.lower().strip(),
+            "email": email_lower,
             "cadence": payload.cadence,
             "joined_at": datetime.now(timezone.utc).isoformat(),
         }},
         upsert=True,
     )
+    # Best-effort email notification to the site owner
+    try:
+        await _notify_waitlist_signup(email_lower, payload.cadence)
+    except Exception:
+        pass  # Don't fail the user-facing response if notification fails
     return {"ok": True}
+
+
+async def _notify_waitlist_signup(subscriber_email: str, cadence: str):
+    """Send a lightweight notification to the site owner about a new waitlist signup."""
+    owner_email = "contact@sovereignhive.com.au"
+    smtp_host = os.environ.get("SMTP_HOST", "")
+    smtp_port = int(os.environ.get("SMTP_PORT", "587"))
+    smtp_user = os.environ.get("SMTP_USER", "")
+    smtp_pass = os.environ.get("SMTP_PASS", "")
+    if not smtp_host or not smtp_user:
+        # No SMTP configured — store-only mode, owner checks DB directly
+        return
+    import smtplib
+    from email.mime.text import MIMEText
+    msg = MIMEText(
+        f"New waitlist signup:\n\nEmail: {subscriber_email}\nCadence: {cadence}\nTime: {datetime.now(timezone.utc).isoformat()}\n\n— Sovereign/Hive Waitlist Bot",
+        "plain",
+    )
+    msg["Subject"] = f"[Waitlist] New signup: {subscriber_email}"
+    msg["From"] = smtp_user
+    msg["To"] = owner_email
+    with smtplib.SMTP(smtp_host, smtp_port) as server:
+        server.starttls()
+        server.login(smtp_user, smtp_pass)
+        server.send_message(msg)
 
 
 # ---------------------------------------------------------------------------

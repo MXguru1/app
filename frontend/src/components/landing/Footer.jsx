@@ -14,7 +14,7 @@ function FooterCTA() {
                 your <span className="text-mc-green">security stack?</span>
             </h2>
             <p className="mt-5 text-mc-muted max-w-lg">
-                Start with the free self-hosted version, or go straight to Solo for $29/mo.
+                Start with the free self-hosted version, or go straight to Solo for $49/mo.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
                 <a
