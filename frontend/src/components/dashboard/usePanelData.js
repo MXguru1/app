@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import api, { formatApiErrorDetail } from "../../lib/api";
 
 export function usePanelData(path) {
     const [data, setData] = useState(null);
     const [error, setError] = useState("");
     const [status, setStatus] = useState(null);
-    useEffect(() => {
+
+    const fetchData = useCallback(() => {
         let cancelled = false;
         setData(null);
         setError("");
@@ -29,5 +30,11 @@ export function usePanelData(path) {
             cancelled = true;
         };
     }, [path]);
+
+    useEffect(() => {
+        const cleanup = fetchData();
+        return cleanup;
+    }, [fetchData]);
+
     return { data, error, status };
 }

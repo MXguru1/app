@@ -60,7 +60,7 @@ export default function FAQ() {
                 >
                     {FAQS.map((f, i) => (
                         <AccordionItem
-                            key={i}
+                            key={f.q}
                             value={`item-${i}`}
                             className="border-b border-[rgba(57,255,20,0.16)]"
                         >

@@ -39,7 +39,7 @@ export default function AuditLogs() {
                             <tbody>
                                 {data.events.map((e, i) => (
                                     <tr
-                                        key={i}
+                                        key={`${e.ts}-${e.path}`}
                                         data-testid={`audit-row-${i}`}
                                         className="border-b border-[rgba(255,255,255,0.04)]"
                                     >

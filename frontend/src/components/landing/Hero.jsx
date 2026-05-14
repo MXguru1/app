@@ -32,7 +32,7 @@ export default function Hero() {
         if (shown >= LINES.length + 1) return;
         const t = setTimeout(() => setShown((s) => s + 1), 380);
         return () => clearTimeout(t);
-    }, [shown]);
+    }, [shown]); // shown is the only dep that drives the animation
 
     return (
         <section className="relative pt-32 pb-16 lg:pt-40 lg:pb-24 overflow-hidden">
@@ -125,8 +125,8 @@ export default function Hero() {
                                 master_chief_api.py --port 8090
                             </p>
                             <div className="mt-3 space-y-1.5">
-                                {LINES.slice(0, shown).map((l, i) => (
-                                    <p key={i} className="text-mc-text">
+                                {LINES.slice(0, shown).map((l) => (
+                                    <p key={l.text} className="text-mc-text">
                                         {l.ok && (
                                             <span className="text-mc-green">✓ </span>
                                         )}

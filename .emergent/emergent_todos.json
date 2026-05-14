@@ -1,0 +1,26 @@
+[
+  {
+    "content": "Critical Backend: Init `result` in llm_route() + init `session` in create_checkout_session() + update api_routes 349→952",
+    "status": "completed"
+  },
+  {
+    "content": "Critical Frontend: Fix missing hook dependencies (CheckoutSuccess, AuthContext, usePanelData, Settings, Landing, Navbar, Hero, ExecutiveSummary, use-toast)",
+    "status": "completed"
+  },
+  {
+    "content": "Important Frontend: Fix array index as key (AuditLogs, Hero, FAQ)",
+    "status": "completed"
+  },
+  {
+    "content": "Important Frontend: Fix empty catch blocks (CheckoutSuccess, AuthContext)",
+    "status": "completed"
+  },
+  {
+    "content": "Important Frontend: Memoize AuthContext value prop",
+    "status": "completed"
+  },
+  {
+    "content": "Verify all changes compile and run correctly",
+    "status": "completed"
+  }
+]

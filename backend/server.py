@@ -475,7 +475,7 @@ def _audit_seed() -> List[dict]:
 async def dashboard_overview(_: dict = Depends(get_current_user)):
     return {
         "stats": {
-            "api_routes": 349,
+            "api_routes": 952,
             "providers": len(LLM_PROVIDERS),
             "active_agents": sum(1 for a in AGENTS if a["status"] == "running"),
             "open_incidents": sum(1 for i in INCIDENTS if i["status"] != "resolved"),
@@ -995,6 +995,9 @@ async def llm_route(payload: LLMRouteIn, user: dict = Depends(get_current_user))
     await _check_spend_cap(str(user["_id"]), key_doc)
     plaintext = vault_decrypt(key_doc["ciphertext"])
 
+    result = {"text": "", "model": model, "tokens_in": 0, "tokens_out": 0, "tokens_total": 0}
+    status_label = "ok"
+    err_msg = None
     started = datetime.now(timezone.utc)
     try:
         if provider in PROVIDER_BASE_URL:
@@ -1170,6 +1173,7 @@ async def create_checkout_session(payload: CheckoutSessionIn, request: Request):
         "user_id": user_id or "anonymous",
         "user_email": user_email or "anonymous",
     }
+    session = None
     try:
         session = stripe.checkout.Session.create(
             mode="subscription",

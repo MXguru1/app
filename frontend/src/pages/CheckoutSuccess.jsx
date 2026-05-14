@@ -1,7 +1,139 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import api, { formatApiErrorDetail } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
+
+const MAX_ATTEMPTS = 8;
+const INTERVAL_MS = 2000;
+
+function useCheckoutPoller(sessionId, refresh) {
+    const [status, setStatus] = useState({
+        state: sessionId ? "polling" : "error",
+        payment: null,
+        attempts: 0,
+        error: sessionId ? "" : "Missing session_id in URL.",
+    });
+
+    const poll = useCallback(async (attempt, signal) => {
+        try {
+            const { data } = await api.get(`/checkout/status/${sessionId}`);
+            if (signal.cancelled) return;
+
+            if (data.payment_status === "paid") {
+                setStatus({ state: "success", payment: data, attempts: attempt, error: "" });
+                try {
+                    await refresh();
+                } catch (e) {
+                    console.error("Failed to refresh auth after checkout:", e);
+                }
+                return;
+            }
+            if (data.status === "expired" || data.payment_status === "expired") {
+                setStatus({ state: "expired", payment: data, attempts: attempt, error: "" });
+                return;
+            }
+            if (attempt >= MAX_ATTEMPTS) {
+                setStatus({ state: "timeout", payment: data, attempts: attempt, error: "" });
+                return;
+            }
+            setStatus({ state: "polling", payment: data, attempts: attempt, error: "" });
+            setTimeout(() => poll(attempt + 1, signal), INTERVAL_MS);
+        } catch (e) {
+            if (signal.cancelled) return;
+            setStatus({
+                state: "error",
+                payment: null,
+                attempts: attempt,
+                error: formatApiErrorDetail(e.response?.data?.detail) || e.message,
+            });
+        }
+    }, [sessionId, refresh]);
+
+    useEffect(() => {
+        if (!sessionId) return;
+        const signal = { cancelled: false };
+        poll(1, signal);
+        return () => { signal.cancelled = true; };
+    }, [sessionId, poll]);
+
+    return status;
+}
+
+function PollingState({ attempts }) {
+    return (
+        <>
+            <h1 data-testid="checkout-polling" className="mt-2 headline text-3xl text-mc-text">
+                Verifying payment<span className="mc-cursor" />
+            </h1>
+            <p className="mt-3 font-mono text-xs text-mc-muted">
+                Attempt {attempts} · polling Stripe...
+            </p>
+        </>
+    );
+}
+
+function SuccessState({ tier, sessionId }) {
+    return (
+        <>
+            <h1 data-testid="checkout-success" className="mt-2 headline text-3xl text-mc-green">
+                ✓ Payment confirmed
+            </h1>
+            <p className="mt-4 text-sm text-mc-text">
+                Welcome to <strong className="uppercase">{tier}</strong>. Your subscription is active.
+            </p>
+            <p className="mt-2 font-mono text-xs text-mc-muted break-all">session: {sessionId}</p>
+            <div className="mt-7 flex gap-3 flex-wrap">
+                <Link to="/dashboard" data-testid="checkout-to-dashboard" className="btn-cli notched">
+                    Open Console →
+                </Link>
+                <Link to="/" className="btn-cli ghost">Home</Link>
+            </div>
+        </>
+    );
+}
+
+function ExpiredState() {
+    return (
+        <>
+            <h1 data-testid="checkout-expired" className="mt-2 headline text-3xl text-mc-amber">
+                Session expired
+            </h1>
+            <p className="mt-4 text-sm text-mc-muted">
+                The Stripe checkout window timed out. No charge was made.
+            </p>
+            <Link to="/#pricing" className="mt-7 btn-cli amber notched">Restart Checkout</Link>
+        </>
+    );
+}
+
+function TimeoutState() {
+    return (
+        <>
+            <h1 data-testid="checkout-timeout" className="mt-2 headline text-3xl text-mc-amber">
+                Still processing
+            </h1>
+            <p className="mt-4 text-sm text-mc-muted">
+                Stripe hasn't confirmed the payment yet. You'll receive an email when it completes.
+                You can refresh this page or continue.
+            </p>
+            <Link to="/dashboard" className="mt-7 btn-cli ghost">Continue to Console</Link>
+        </>
+    );
+}
+
+function ErrorState({ error }) {
+    return (
+        <>
+            <h1 data-testid="checkout-error" className="mt-2 headline text-3xl text-mc-danger">
+                ✗ Verification failed
+            </h1>
+            <p className="mt-4 font-mono text-xs text-mc-danger border border-[rgba(255,59,48,0.4)] px-3 py-2 inline-block">
+                {error}
+            </p>
+            <Link to="/#pricing" className="mt-7 btn-cli ghost">Back to Pricing</Link>
+        </>
+    );
+}
 
 export default function CheckoutSuccess() {
     const [params] = useSearchParams();
@@ -9,92 +141,7 @@ export default function CheckoutSuccess() {
     const tier = params.get("tier");
     const { refresh } = useAuth();
 
-    const [status, setStatus] = useState({
-        state: "polling",
-        payment: null,
-        attempts: 0,
-        error: "",
-    });
-
-    useEffect(() => {
-        if (!sessionId) {
-            setStatus({
-                state: "error",
-                payment: null,
-                attempts: 0,
-                error: "Missing session_id in URL.",
-            });
-            return;
-        }
-        let cancelled = false;
-        let attempts = 0;
-        const maxAttempts = 8;
-        const intervalMs = 2000;
-
-        const poll = async () => {
-            attempts += 1;
-            try {
-                const { data } = await api.get(`/checkout/status/${sessionId}`);
-                if (cancelled) return;
-                if (data.payment_status === "paid") {
-                    setStatus({
-                        state: "success",
-                        payment: data,
-                        attempts,
-                        error: "",
-                    });
-                    // Pull the freshly-elevated subscription_tier into the auth context.
-                    try {
-                        await refresh();
-                    } catch {}
-                    return;
-                }
-                if (
-                    data.status === "expired" ||
-                    data.payment_status === "expired"
-                ) {
-                    setStatus({
-                        state: "expired",
-                        payment: data,
-                        attempts,
-                        error: "",
-                    });
-                    return;
-                }
-                if (attempts >= maxAttempts) {
-                    setStatus({
-                        state: "timeout",
-                        payment: data,
-                        attempts,
-                        error: "",
-                    });
-                    return;
-                }
-                setStatus({
-                    state: "polling",
-                    payment: data,
-                    attempts,
-                    error: "",
-                });
-                setTimeout(poll, intervalMs);
-            } catch (e) {
-                if (cancelled) return;
-                setStatus({
-                    state: "error",
-                    payment: null,
-                    attempts,
-                    error:
-                        formatApiErrorDetail(e.response?.data?.detail) ||
-                        e.message,
-                });
-            }
-        };
-
-        poll();
-        return () => {
-            cancelled = true;
-        };
-    }, [sessionId, refresh]);
+    const status = useCheckoutPoller(sessionId, refresh);
 
     return (
         <div
@@ -105,111 +152,11 @@ export default function CheckoutSuccess() {
             <div className="relative w-full max-w-xl">
                 <div className="terminal p-8 sm:p-10">
                     <p className="section-tag">// CHECKOUT</p>
-
-                    {status.state === "polling" && (
-                        <>
-                            <h1
-                                data-testid="checkout-polling"
-                                className="mt-2 headline text-3xl text-mc-text"
-                            >
-                                Verifying payment
-                                <span className="mc-cursor" />
-                            </h1>
-                            <p className="mt-3 font-mono text-xs text-mc-muted">
-                                Attempt {status.attempts} · polling Stripe...
-                            </p>
-                        </>
-                    )}
-
-                    {status.state === "success" && (
-                        <>
-                            <h1
-                                data-testid="checkout-success"
-                                className="mt-2 headline text-3xl text-mc-green"
-                            >
-                                ✓ Payment confirmed
-                            </h1>
-                            <p className="mt-4 text-sm text-mc-text">
-                                Welcome to <strong className="uppercase">{tier}</strong>
-                                . Your subscription is active.
-                            </p>
-                            <p className="mt-2 font-mono text-xs text-mc-muted break-all">
-                                session: {sessionId}
-                            </p>
-                            <div className="mt-7 flex gap-3 flex-wrap">
-                                <Link
-                                    to="/dashboard"
-                                    data-testid="checkout-to-dashboard"
-                                    className="btn-cli notched"
-                                >
-                                    Open Console →
-                                </Link>
-                                <Link to="/" className="btn-cli ghost">
-                                    Home
-                                </Link>
-                            </div>
-                        </>
-                    )}
-
-                    {status.state === "expired" && (
-                        <>
-                            <h1
-                                data-testid="checkout-expired"
-                                className="mt-2 headline text-3xl text-mc-amber"
-                            >
-                                Session expired
-                            </h1>
-                            <p className="mt-4 text-sm text-mc-muted">
-                                The Stripe checkout window timed out. No charge was
-                                made.
-                            </p>
-                            <Link to="/#pricing" className="mt-7 btn-cli amber notched">
-                                Restart Checkout
-                            </Link>
-                        </>
-                    )}
-
-                    {status.state === "timeout" && (
-                        <>
-                            <h1
-                                data-testid="checkout-timeout"
-                                className="mt-2 headline text-3xl text-mc-amber"
-                            >
-                                Still processing
-                            </h1>
-                            <p className="mt-4 text-sm text-mc-muted">
-                                Stripe hasn't confirmed the payment yet. You'll receive
-                                an email when it completes. You can refresh this page or
-                                continue.
-                            </p>
-                            <Link
-                                to="/dashboard"
-                                className="mt-7 btn-cli ghost"
-                            >
-                                Continue to Console
-                            </Link>
-                        </>
-                    )}
-
-                    {status.state === "error" && (
-                        <>
-                            <h1
-                                data-testid="checkout-error"
-                                className="mt-2 headline text-3xl text-mc-danger"
-                            >
-                                ✗ Verification failed
-                            </h1>
-                            <p className="mt-4 font-mono text-xs text-mc-danger border border-[rgba(255,59,48,0.4)] px-3 py-2 inline-block">
-                                {status.error}
-                            </p>
-                            <Link
-                                to="/#pricing"
-                                className="mt-7 btn-cli ghost"
-                            >
-                                Back to Pricing
-                            </Link>
-                        </>
-                    )}
+                    {status.state === "polling" && <PollingState attempts={status.attempts} />}
+                    {status.state === "success" && <SuccessState tier={tier} sessionId={sessionId} />}
+                    {status.state === "expired" && <ExpiredState />}
+                    {status.state === "timeout" && <TimeoutState />}
+                    {status.state === "error" && <ErrorState error={status.error} />}
                 </div>
             </div>
         </div>

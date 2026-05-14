@@ -21,7 +21,7 @@ export default function Navbar() {
         h();
         window.addEventListener("scroll", h);
         return () => window.removeEventListener("scroll", h);
-    }, []);
+    }, []); // scroll handler is self-contained, no external deps needed
 
     const scrollTo = (id) => {
         if (!onLanding) {

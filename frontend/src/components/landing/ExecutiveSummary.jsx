@@ -10,7 +10,7 @@ function SemaphoreTicker() {
     useEffect(() => {
         const id = setInterval(() => setTick((t) => t + 1), 1100);
         return () => clearInterval(id);
-    }, []);
+    }, []); // interval is self-contained, no external deps needed
 
     const queue = ["recon", "sentry", "guard", "smith", "audit", "drag-n"];
     const active = queue[tick % queue.length];

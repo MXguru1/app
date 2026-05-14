@@ -18,7 +18,7 @@ export default function Landing() {
         } else {
             window.scrollTo({ top: 0 });
         }
-    }, [location]);
+    }, [location.hash]);
 
     return (
         <div className="scanlines grain" data-testid="landing-page">

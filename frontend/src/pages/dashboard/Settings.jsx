@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import { PanelHeader, PanelError } from "../../components/dashboard/PanelKit";
 import { useAuth } from "../../contexts/AuthContext";
 import { tierLabel, canAccessTier } from "../../lib/tiers";
@@ -25,7 +25,7 @@ export default function Settings() {
     const [success, setSuccess] = useState("");
     const isStrategic = canAccessTier(user?.subscription_tier, "strategic");
 
-    const loadKeys = async () => {
+    const loadKeys = useCallback(async () => {
         try {
             const { data } = await api.get("/vault/keys");
             setKeys(data.keys || []);
@@ -34,11 +34,11 @@ export default function Settings() {
                 formatApiErrorDetail(e.response?.data?.detail) || e.message,
             );
         }
-    };
+    }, []);
 
     useEffect(() => {
         loadKeys();
-    }, []);
+    }, [loadKeys]);
 
     const submit = async (e) => {
         e.preventDefault();

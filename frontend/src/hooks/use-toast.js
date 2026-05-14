@@ -143,7 +143,7 @@ function useToast() {
         listeners.splice(index, 1)
       }
     };
-  }, [state])
+  }, []) // subscribe once on mount, setState is stable
 
   return {
     ...state,
