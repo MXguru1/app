@@ -1,0 +1,98 @@
+{
+  "theme": "dark",
+  "archetype": "7 (Retro-Futurism / Terminal Look)",
+  "colors": {
+    "background": {
+      "main": "#050505",
+      "surface": "#0a0a0a",
+      "card": "#121212"
+    },
+    "text": {
+      "primary": "#E0E0E0",
+      "secondary": "#9CA3AF",
+      "muted": "#4B5563",
+      "active": "#39FF14"
+    },
+    "accents": {
+      "primary": "#39FF14",
+      "secondary": "#FFB000",
+      "info": "#00A3FF",
+      "danger": "#FF3B30",
+      "border": "rgba(57, 255, 20, 0.2)"
+    }
+  },
+  "typography": {
+    "fonts": {
+      "heading": "JetBrains Mono",
+      "body": "IBM Plex Sans",
+      "code": "JetBrains Mono"
+    },
+    "scale": {
+      "h1": "text-4xl sm:text-5xl lg:text-6xl tracking-tighter uppercase font-black",
+      "h2": "text-2xl sm:text-3xl lg:text-4xl tracking-tight uppercase font-bold",
+      "h3": "text-xl sm:text-2xl tracking-tight font-bold",
+      "body": "text-base leading-relaxed",
+      "small": "text-sm tracking-wide"
+    }
+  },
+  "layout": {
+    "spacing": "Generous spacing. Tailwind scale: p-4, p-6, p-8, p-12, p-16.",
+    "grid": "Bento Grid. Mode A for Landing Page (asymmetric, tension). Mode B for Dashboard (dense, technical).",
+    "style": "Retro-Futurism/Terminal. Exposed grid borders, terminal-like headers prefixed with '//'."
+  },
+  "motion": {
+    "types": [
+      "Terminal cursor blink (opacity 0 to 1) at end of headings or CLI inputs.",
+      "Scanline CSS repeating-linear-gradient overlay on hero and dashboard.",
+      "Subtle glitch/shift effect on hover for main CTAs."
+    ]
+  },
+  "components": {
+    "buttons": "Square or rounded-none. 1px solid border. CLI-style: 'bg-transparent text-[#39FF14] border-[#39FF14] hover:bg-[#39FF14] hover:text-black'.",
+    "cards": "border-collapse style, 1px solid border-[#39FF14]/20, flat background, no soft shadows.",
+    "badges": "Rectangular pills with uppercase text, 1px borders (e.g., 'SHA-256 VERIFIED').",
+    "inputs": "Shadcn UI customized: 1px border-border/40, square corners, dark background, #39FF14 focus rings."
+  },
+  "pages": {
+    "landing": {
+      "hero": "Terminal/CLI demo visual. Monospace headline styled like code. Big stat numbers grid.",
+      "capabilities": "10 capability cards in a grid. Left-aligned, bento style with Phosphor icons.",
+      "personas": "Grid for Pentesters, SOCs, AI/ML engineers, MSSPs, Solo researchers, Defence/Gov.",
+      "pricing": "5 tiers (Free, Solo, Tactical, Command, Strategic) with '// PRICING' header.",
+      "faq": "Accordion style. Monospace headers."
+    },
+    "auth": {
+      "login": "Email/password flow. Terminal styled box with 'JWT active' messaging.",
+      "register": "Email/password + display name."
+    },
+    "dashboard": {
+      "shell": "Sidebar navigation + main content area.",
+      "panels": [
+        "Overview/Home",
+        "LLM Router",
+        "Agent Swarm",
+        "War Room",
+        "Encrypted Vault",
+        "Knowledge Graph",
+        "Pentest Pipeline",
+        "Audit Logs",
+        "Workspaces",
+        "Settings/Profile"
+      ],
+      "style": "Placeholder shell with mock data, dense data-table layout, terminal-styled."
+    }
+  },
+  "image_urls": {
+    "hero_background": "https://images.unsplash.com/photo-1680992046615-065f58bcb4d8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1ODR8MHwxfHNlYXJjaHwyfHxkYXJrJTIwc2VydmVyJTIwcm9vbXxlbnwwfHx8fDE3Nzg3MTAyMDB8MA&ixlib=rb-4.1.0&q=85",
+    "abstract_cyber": "https://images.pexels.com/photos/5473960/pexels-photo-5473960.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940"
+  },
+  "instructions_to_main_agent": [
+    "Install and use Phosphor Icons (@phosphor-icons/react) for a dense, developer-tool look.",
+    "Implement pure HTML/Tailwind for the landing page grid and asymmetric layouts.",
+    "Use Shadcn components for dashboard elements and auth forms but customize with the terminal aesthetic (square corners, dark backgrounds, colored borders).",
+    "Headings MUST be uppercase monospace, prefixed with '// ' for sections (e.g. '// PRICING').",
+    "Include 'data-testid' on all interactive elements.",
+    "Avoid any purple/violet or generic 'AI-slop' gradients. Stick strictly to the militant cyber-ops color palette (Black, Green, Amber, Red).",
+    "Add a CSS-based subtle scanline background overlay to the main app layout."
+  ]
+}

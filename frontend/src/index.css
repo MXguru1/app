@@ -1,0 +1,331 @@
+@import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700;800&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+    /* Cyber-ops palette */
+    --mc-bg: 5 5 5;
+    --mc-surface: 10 10 10;
+    --mc-card: 18 18 18;
+    --mc-text: 224 224 224;
+    --mc-muted: 156 163 175;
+    --mc-dim: 75 85 99;
+    --mc-green: 57 255 20;
+    --mc-amber: 255 176 0;
+    --mc-info: 0 163 255;
+    --mc-danger: 255 59 48;
+    --mc-border: rgba(57, 255, 20, 0.18);
+
+    /* shadcn dark tokens mapped to cyber palette */
+    --background: 0 0% 2%;
+    --foreground: 0 0% 88%;
+    --card: 0 0% 7%;
+    --card-foreground: 0 0% 88%;
+    --popover: 0 0% 4%;
+    --popover-foreground: 0 0% 88%;
+    --primary: 105 100% 54%;
+    --primary-foreground: 0 0% 4%;
+    --secondary: 0 0% 12%;
+    --secondary-foreground: 0 0% 88%;
+    --muted: 0 0% 10%;
+    --muted-foreground: 218 11% 65%;
+    --accent: 0 0% 12%;
+    --accent-foreground: 0 0% 88%;
+    --destructive: 4 100% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 105 100% 54% / 0.18;
+    --input: 0 0% 14%;
+    --ring: 105 100% 54%;
+    --radius: 0;
+}
+
+* {
+    border-color: hsl(var(--border));
+}
+
+html,
+body,
+#root {
+    background: rgb(var(--mc-bg));
+    color: rgb(var(--mc-text));
+    min-height: 100%;
+}
+
+body {
+    margin: 0;
+    font-family: "IBM Plex Sans", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "ss01", "cv01";
+    overflow-x: hidden;
+}
+
+.font-mono,
+code,
+pre,
+kbd {
+    font-family:
+        "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Selection */
+::selection {
+    background: rgba(57, 255, 20, 0.25);
+    color: #eafff0;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+::-webkit-scrollbar-track {
+    background: #050505;
+}
+::-webkit-scrollbar-thumb {
+    background: rgba(57, 255, 20, 0.18);
+    border: 1px solid rgba(57, 255, 20, 0.3);
+}
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(57, 255, 20, 0.35);
+}
+
+/* Scanline overlay – attach via .scanlines */
+.scanlines::before {
+    content: "";
+    pointer-events: none;
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background-image: repeating-linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0.012) 0px,
+        rgba(255, 255, 255, 0.012) 1px,
+        transparent 1px,
+        transparent 3px
+    );
+    mix-blend-mode: overlay;
+}
+
+/* Grain */
+.grain::after {
+    content: "";
+    pointer-events: none;
+    position: fixed;
+    inset: 0;
+    z-index: 49;
+    opacity: 0.035;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+/* Cursor blink */
+@keyframes mc-blink {
+    0%,
+    49% {
+        opacity: 1;
+    }
+    50%,
+    100% {
+        opacity: 0;
+    }
+}
+.mc-cursor::after {
+    content: "▍";
+    color: rgb(var(--mc-green));
+    margin-left: 4px;
+    animation: mc-blink 1.05s steps(1) infinite;
+}
+
+/* Glitch shift on hover for CTAs */
+@keyframes mc-glitch {
+    0% {
+        transform: translate(0, 0);
+    }
+    20% {
+        transform: translate(-1px, 1px);
+    }
+    40% {
+        transform: translate(1px, -1px);
+    }
+    60% {
+        transform: translate(-1px, 0);
+    }
+    80% {
+        transform: translate(1px, 1px);
+    }
+    100% {
+        transform: translate(0, 0);
+    }
+}
+.btn-cli {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    font-family: "JetBrains Mono", monospace;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 0.7rem 1.25rem;
+    color: rgb(var(--mc-green));
+    background: transparent;
+    border: 1px solid rgba(57, 255, 20, 0.55);
+    transition:
+        background-color 0.16s ease,
+        color 0.16s ease,
+        border-color 0.16s ease,
+        transform 0.06s ease;
+}
+.btn-cli:hover {
+    background: rgb(var(--mc-green));
+    color: #050505;
+    border-color: rgb(var(--mc-green));
+    animation: mc-glitch 0.32s steps(2) 1;
+}
+.btn-cli.amber {
+    color: rgb(var(--mc-amber));
+    border-color: rgba(255, 176, 0, 0.55);
+}
+.btn-cli.amber:hover {
+    background: rgb(var(--mc-amber));
+    color: #050505;
+}
+.btn-cli.danger {
+    color: rgb(var(--mc-danger));
+    border-color: rgba(255, 59, 48, 0.55);
+}
+.btn-cli.ghost {
+    color: rgb(var(--mc-text));
+    border-color: rgba(224, 224, 224, 0.22);
+}
+.btn-cli.ghost:hover {
+    background: rgb(var(--mc-text));
+    color: #050505;
+}
+
+/* Terminal frame */
+.terminal {
+    background:
+        radial-gradient(
+            1200px 600px at 20% -10%,
+            rgba(57, 255, 20, 0.05),
+            transparent 60%
+        ),
+        #060806;
+    border: 1px solid rgba(57, 255, 20, 0.22);
+    box-shadow:
+        inset 0 0 0 1px rgba(0, 0, 0, 0.6),
+        0 0 0 1px rgba(57, 255, 20, 0.08);
+}
+
+/* Section divider header */
+.section-tag {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.78rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: rgba(57, 255, 20, 0.78);
+}
+
+/* Tight bordered card */
+.cyber-card {
+    background: rgba(10, 10, 10, 0.65);
+    border: 1px solid rgba(57, 255, 20, 0.16);
+    transition:
+        border-color 0.2s ease,
+        background 0.2s ease;
+}
+.cyber-card:hover {
+    border-color: rgba(57, 255, 20, 0.5);
+    background: rgba(12, 16, 12, 0.85);
+}
+
+/* Status pill */
+.pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    padding: 0.18rem 0.55rem;
+    border: 1px solid currentColor;
+    color: rgb(var(--mc-green));
+}
+.pill .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+    background: currentColor;
+    box-shadow: 0 0 8px currentColor;
+}
+.pill.amber {
+    color: rgb(var(--mc-amber));
+}
+.pill.info {
+    color: rgb(var(--mc-info));
+}
+.pill.danger {
+    color: rgb(var(--mc-danger));
+}
+.pill.dim {
+    color: rgb(var(--mc-muted));
+}
+
+/* Tiny grid background */
+.grid-bg {
+    background-image:
+        linear-gradient(rgba(57, 255, 20, 0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(57, 255, 20, 0.06) 1px, transparent 1px);
+    background-size: 56px 56px;
+    background-position: -1px -1px;
+}
+
+/* Headline mono */
+.headline {
+    font-family: "JetBrains Mono", monospace;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 0.98;
+    text-transform: uppercase;
+}
+
+/* Fade-up reveal */
+@keyframes mc-fade-up {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+.reveal {
+    animation: mc-fade-up 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* Diagonal sliced corner */
+.notched {
+    clip-path: polygon(
+        0 0,
+        calc(100% - 14px) 0,
+        100% 14px,
+        100% 100%,
+        14px 100%,
+        0 calc(100% - 14px)
+    );
+}
+
+/* Link */
+a.link {
+    color: rgb(var(--mc-green));
+    border-bottom: 1px dashed rgba(57, 255, 20, 0.5);
+}
+a.link:hover {
+    color: #eafff0;
+}
